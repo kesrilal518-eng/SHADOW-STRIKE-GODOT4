@@ -1,0 +1,16 @@
+SHADOW STRIKE 3D — Asset Credits
+
+Infantry Soldier, Light Utility 4x4, Brick Factory, Boarded-up House
+  Source : vinish.dev
+  License: Creative Commons Attribution 4.0 (CC BY 4.0)
+  Credit : Models by vinish.dev — required in game credits / about screen
+
+HDRI environment (grasslands_sunset_2k.hdr)
+  Converted from the user-supplied grasslands sunset EXR/HDR source
+  Keep original attribution if the source required it
+
+Game code, scenes and integration
+  Created for this project — free to use and modify
+
+This project follows the rule that every important asset is instantiated
+and used inside the playable Godot scene, not left unused in a folder.

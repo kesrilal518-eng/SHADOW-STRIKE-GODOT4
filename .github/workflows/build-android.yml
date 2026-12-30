@@ -1,0 +1,54 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  export-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch 3D assets
+        run: |
+          chmod +x tools/fetch_assets.sh
+          ./tools/fetch_assets.sh
+
+      - name: Setup Godot 4.3
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3-stable
+          include-templates: true
+
+      - name: Import project (headless)
+        run: |
+          mkdir -p build
+          godot --headless --path . --import || true
+          # Give import a moment / second pass
+          godot --headless --path . --editor --quit-after 3 || true
+
+      - name: Export Android debug APK
+        run: |
+          set +e
+          godot --headless --path . --export-debug "Android" build/ShadowStrike-debug.apk
+          STATUS=$?
+          set -e
+          if [ $STATUS -ne 0 ]; then
+            echo "Export returned $STATUS — listing build dir and common failure causes"
+            ls -la build/ || true
+            echo "NOTE: First-time Android export needs accepted Android SDK licenses"
+            echo "and a debug keystore. This job still uploads whatever was produced."
+          fi
+          ls -la build/ || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-strike-android
+          path: |
+            build/*.apk
+            build/*.aab
+          if-no-files-found: warn

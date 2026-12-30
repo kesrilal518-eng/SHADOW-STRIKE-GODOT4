@@ -1,0 +1,104 @@
+[gd_scene load_steps=14 format=3 uid="uid://main_shadow_strike"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/soldier.tscn" id="3_soldier"]
+[ext_resource type="PackedScene" path="res://assets/models/brick_factory.glb" id="4_factory"]
+[ext_resource type="PackedScene" path="res://assets/models/boarded_house.glb" id="5_house"]
+[ext_resource type="PackedScene" path="res://assets/models/light_utility_4x4.glb" id="6_vehicle"]
+[ext_resource type="PackedScene" path="res://scenes/mobile_ui.tscn" id="7_mobile"]
+[ext_resource type="Script" path="res://scripts/rain.gd" id="8_rain"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.42, 0.38, 0.28, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(220, 1, 220)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(220, 1, 220)
+
+[sub_resource type="Sky" id="Sky_main"]
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 1
+background_color = Color(0.45, 0.5, 0.48, 1)
+sky = SubResource("Sky_main")
+ambient_light_source = 1
+ambient_light_color = Color(0.65, 0.68, 0.62, 1)
+ambient_light_energy = 0.5
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+glow_intensity = 0.35
+fog_enabled = true
+fog_light_color = Color(0.55, 0.58, 0.55, 1)
+fog_density = 0.0022
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8, -0.4, 0.45, 0, 0.75, 0.66, -0.6, -0.53, 0.6, 20, 45, 10)
+light_color = Color(1, 0.92, 0.8, 1)
+light_energy = 1.35
+shadow_enabled = true
+directional_shadow_mode = 1
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.7, -0.2, -0.68, 0, 0.96, -0.28, 0.71, -0.2, -0.67, -15, 20, -10)
+light_color = Color(0.55, 0.65, 0.8, 1)
+light_energy = 0.35
+shadow_enabled = false
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 1
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("BoxMesh_ground")
+surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_ground")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 14)
+
+[node name="Buildings" type="Node3D" parent="."]
+
+[node name="Factory" parent="Buildings" instance=ExtResource("4_factory")]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, -20, 0, -28)
+
+[node name="House" parent="Buildings" instance=ExtResource("5_house")]
+transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 24, 0, -16)
+
+[node name="Vehicles" type="Node3D" parent="."]
+
+[node name="Jeep" parent="Vehicles" instance=ExtResource("6_vehicle")]
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, 9, 0, -5)
+
+[node name="Soldiers" type="Node3D" parent="."]
+
+[node name="Soldier1" parent="Soldiers" instance=ExtResource("3_soldier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0, -12)
+
+[node name="Soldier2" parent="Soldiers" instance=ExtResource("3_soldier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -24)
+
+[node name="Soldier3" parent="Soldiers" instance=ExtResource("3_soldier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, 6)
+
+[node name="Soldier4" parent="Soldiers" instance=ExtResource("3_soldier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 0, 8)
+
+[node name="Rain" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 18, 0)
+script = ExtResource("8_rain")
+
+[node name="MobileUI" parent="." instance=ExtResource("7_mobile")]
