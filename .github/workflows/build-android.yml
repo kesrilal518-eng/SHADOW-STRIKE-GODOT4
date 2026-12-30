@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
 
 jobs:
   export-android:
@@ -17,38 +17,63 @@ jobs:
           chmod +x tools/fetch_assets.sh
           ./tools/fetch_assets.sh
 
-      - name: Setup Godot 4.3
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Setup Godot Standard
         uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.3.0
+          use-dotnet: false
           include-templates: true
 
-      - name: Import project (headless)
+      - name: Configure Android Export
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+
+      - name: Import Project
         run: |
           mkdir -p build
-          godot --headless --path . --import || true
-          # Give import a moment / second pass
-          godot --headless --path . --editor --quit-after 3 || true
+          godot --headless --path . --editor --quit
 
-      - name: Export Android debug APK
+      - name: Export Android APK
         run: |
-          set +e
           godot --headless --path . --export-debug "Android" build/ShadowStrike-debug.apk
-          STATUS=$?
-          set -e
-          if [ $STATUS -ne 0 ]; then
-            echo "Export returned $STATUS — listing build dir and common failure causes"
-            ls -la build/ || true
-            echo "NOTE: First-time Android export needs accepted Android SDK licenses"
-            echo "and a debug keystore. This job still uploads whatever was produced."
-          fi
-          ls -la build/ || true
+          test -s build/ShadowStrike-debug.apk
+          ls -lh build/ShadowStrike-debug.apk
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: shadow-strike-android
-          path: |
-            build/*.apk
-            build/*.aab
-          if-no-files-found: warn
+          name: Shadow-Strike-Android-APK
+          path: build/ShadowStrike-debug.apk
+          if-no-files-found: error
