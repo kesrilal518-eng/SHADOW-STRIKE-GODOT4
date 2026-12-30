@@ -60,7 +60,7 @@ jobs:
 
       - name: Export Android APK
         run: |
-          godot --headless --path . --export-debug "Android" build/ShadowStrike.apk
+          godot --headless --path . --verbose --export-debug "Android" build/ShadowStrike.apk
           test -s build/ShadowStrike.apk
           ls -lh build/ShadowStrike.apk
 
