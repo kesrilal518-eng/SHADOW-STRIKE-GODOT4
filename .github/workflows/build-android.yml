@@ -8,6 +8,8 @@ on:
 jobs:
   export-android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -16,13 +18,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android packages
+      - name: Accept Android licenses and install packages
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          set -eux
+          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -1)
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          ls "$ANDROID_HOME"
 
       - uses: chickensoft-games/setup-godot@v2
         with:
@@ -54,14 +57,14 @@ jobs:
             'export/android/debug_keystore_pass = "android"' \
             > "$HOME/.config/godot/editor_settings-4.3.tres"
 
-          # Inject absolute debug keystore into export preset
           grep -q 'keystore/debug=' export_presets.cfg || echo 'keystore/debug=""' >> export_presets.cfg
           sed -i "s|keystore/debug=.*|keystore/debug=\"$KEYSTORE\"|" export_presets.cfg
-          sed -i 's|keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|' export_presets.cfg || true
-          sed -i 's|keystore/debug_password=.*|keystore/debug_password="android"|' export_presets.cfg || true
           if ! grep -q 'keystore/debug_user=' export_presets.cfg; then
             echo 'keystore/debug_user="androiddebugkey"' >> export_presets.cfg
             echo 'keystore/debug_password="android"' >> export_presets.cfg
+          else
+            sed -i 's|keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|' export_presets.cfg
+            sed -i 's|keystore/debug_password=.*|keystore/debug_password="android"|' export_presets.cfg
           fi
 
           echo "ANDROID_HOME=$ANDROID_HOME"
@@ -72,7 +75,7 @@ jobs:
       - name: Import project
         run: |
           godot --headless --path . --import || true
-          godot --headless --path . --editor --quit-after 8 || true
+          godot --headless --path . --editor --quit-after 10 || true
 
       - name: Export debug APK
         run: |
