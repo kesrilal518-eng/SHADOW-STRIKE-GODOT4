@@ -1,10 +1,11 @@
-[gd_scene load_steps=3 format=3 uid="uid://player_shadow_strike"]
+[gd_scene load_steps=4 format=3 uid="uid://player_shadow_strike"]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://assets/models/infantry_soldier.glb" id="2_model"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.4
-height = 1.8
+height = 1.7
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
 collision_layer = 2
@@ -15,14 +16,25 @@ script = ExtResource("1_player")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_player")
 
-[node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="SoldierModel" parent="ModelRoot" instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+spring_length = 4.2
+margin = 0.25
+collision_mask = 1
+
+[node name="Camera3D" type="Camera3D" parent="SpringArm3D"]
 current = true
-fov = 75.0
+fov = 70.0
 
-[node name="Muzzle" type="Marker3D" parent="Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, -0.15, -0.6)
+[node name="Muzzle" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.4, -0.5)
 
-[node name="ShootRay" type="RayCast3D" parent="Camera3D"]
-target_position = Vector3(0, 0, -120)
+[node name="ShootRay" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+target_position = Vector3(0, 0, -100)
 collision_mask = 5
