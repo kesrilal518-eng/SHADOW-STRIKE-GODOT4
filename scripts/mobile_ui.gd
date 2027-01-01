@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Mobile HUD — fire via raw touch (Android multi-touch safe).
+## Mobile HUD — aim/sprint stay held; fire via raw touch.
 
 @onready var move_base: Control = $MoveBase
 @onready var move_knob: Control = $MoveBase/Knob
@@ -19,6 +19,8 @@ var player: Node = null
 var move_touch_id: int = -1
 var look_touch_id: int = -1
 var fire_touch_id: int = -1
+var aim_touch_id: int = -1
+var sprint_touch_id: int = -1
 var knob_radius: float = 58.0
 var deadzone: float = 0.12
 
@@ -131,20 +133,22 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 				player.try_fire()
 			get_viewport().set_input_as_handled()
 			return
+		if aim_btn.visible and aim_btn.get_global_rect().has_point(pos) and aim_touch_id < 0:
+			aim_touch_id = event.index
+			_set_aim(true)
+			get_viewport().set_input_as_handled()
+			return
+		if sprint_btn.visible and sprint_btn.get_global_rect().has_point(pos) and sprint_touch_id < 0:
+			sprint_touch_id = event.index
+			_set_sprint(true)
+			get_viewport().set_input_as_handled()
+			return
 		if jump_btn.visible and jump_btn.get_global_rect().has_point(pos):
 			_on_jump()
 			get_viewport().set_input_as_handled()
 			return
 		if reload_btn.visible and reload_btn.get_global_rect().has_point(pos):
 			_on_reload()
-			get_viewport().set_input_as_handled()
-			return
-		if aim_btn.visible and aim_btn.get_global_rect().has_point(pos):
-			_set_aim(true)
-			get_viewport().set_input_as_handled()
-			return
-		if sprint_btn.visible and sprint_btn.get_global_rect().has_point(pos):
-			_set_sprint(true)
 			get_viewport().set_input_as_handled()
 			return
 		if move_base.visible and move_base.get_global_rect().has_point(pos) and move_touch_id < 0:
@@ -156,9 +160,16 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			look_touch_id = event.index
 			get_viewport().set_input_as_handled()
 	else:
+		# Only release the control owned by THIS finger
 		if event.index == fire_touch_id:
 			fire_touch_id = -1
 			_set_fire(false)
+		if event.index == aim_touch_id:
+			aim_touch_id = -1
+			_set_aim(false)
+		if event.index == sprint_touch_id:
+			sprint_touch_id = -1
+			_set_sprint(false)
 		if event.index == move_touch_id:
 			move_touch_id = -1
 			if player and player.has_method("set_mobile_move"):
@@ -166,11 +177,9 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			move_knob.position = (move_base.size - move_knob.size) * 0.5
 		if event.index == look_touch_id:
 			look_touch_id = -1
-		_set_aim(false)
-		_set_sprint(false)
 
 func _handle_drag(event: InputEventScreenDrag) -> void:
-	if event.index == fire_touch_id:
+	if event.index == fire_touch_id or event.index == aim_touch_id or event.index == sprint_touch_id:
 		return
 	if event.index == move_touch_id:
 		_update_move(event.position)
