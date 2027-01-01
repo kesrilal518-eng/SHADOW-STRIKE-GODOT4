@@ -1,36 +1,37 @@
 extends CharacterBody3D
-## Third-person player — reliable mobile fire.
+## First-person mobile FPS player with working fire / look / move.
 
-@export var walk_speed: float = 5.5
-@export var sprint_speed: float = 8.5
-@export var jump_velocity: float = 6.2
-@export var mouse_sensitivity: float = 0.0025
-@export var touch_look_sensitivity: float = 0.0055
+@export var walk_speed: float = 5.2
+@export var sprint_speed: float = 8.0
+@export var jump_velocity: float = 6.0
+@export var mouse_sensitivity: float = 0.0024
+@export var touch_look_sensitivity: float = 0.005
 @export var health: int = 100
 @export var max_health: int = 100
-@export var fire_cooldown: float = 0.16
-@export var damage: int = 28
+@export var fire_cooldown: float = 0.15
+@export var damage: int = 30
 @export var max_ammo: int = 30
-@export var reload_time: float = 1.4
+@export var reload_time: float = 1.35
 
 signal health_changed(current: int, maximum: int)
 signal ammo_changed(current: int, maximum: int)
 signal died
 
-@onready var spring: SpringArm3D = $SpringArm3D
-@onready var camera: Camera3D = $SpringArm3D/Camera3D
-@onready var model_root: Node3D = $ModelRoot
-@onready var muzzle: Marker3D = $Muzzle
-@onready var shoot_ray: RayCast3D = $ShootRay
+@onready var camera: Camera3D = $Camera3D
+@onready var muzzle: Marker3D = $Camera3D/Muzzle
+@onready var shoot_ray: RayCast3D = $Camera3D/ShootRay
+@onready var weapon_mesh: MeshInstance3D = $Camera3D/WeaponView
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var yaw: float = 0.0
-var pitch: float = -0.25
+var pitch: float = 0.0
 var can_fire: bool = true
 var is_reloading: bool = false
 var ammo: int = 30
 var is_dead: bool = false
 var sprinting: bool = false
+var is_aiming: bool = false
+var foot_timer: float = 0.0
 
 var mobile_move: Vector2 = Vector2.ZERO
 var mobile_look: Vector2 = Vector2.ZERO
@@ -44,18 +45,18 @@ func _ready() -> void:
 	collision_mask = 1 | 4
 	if shoot_ray:
 		shoot_ray.enabled = true
+		shoot_ray.target_position = Vector3(0, 0, -120)
 		shoot_ray.collision_mask = 1 | 4
-	if spring:
-		spring.spring_length = 4.2
-		spring.collision_mask = 1
-		spring.margin = 0.2
+	if camera:
+		camera.current = true
+		camera.fov = 75.0
 	emit_signal("health_changed", health, max_health)
 	emit_signal("ammo_changed", ammo, max_ammo)
 	if DisplayServer.is_touchscreen_available() or OS.has_feature("android") or OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_apply_camera_rotation()
+	_apply_look_rot()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dead:
@@ -74,13 +75,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _apply_look(dyaw: float, dpitch: float) -> void:
 	yaw += dyaw
-	pitch = clamp(pitch + dpitch, -1.1, 0.55)
-	_apply_camera_rotation()
+	pitch = clamp(pitch + dpitch, -1.35, 1.35)
+	_apply_look_rot()
 
-func _apply_camera_rotation() -> void:
-	if spring:
-		spring.rotation.y = yaw
-		spring.rotation.x = pitch
+func _apply_look_rot() -> void:
+	rotation.y = yaw
+	if camera:
+		camera.rotation.x = pitch
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -92,8 +93,7 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	var want_jump := Input.is_action_just_pressed("jump") or mobile_jump_pressed
-	if want_jump and is_on_floor():
+	if (Input.is_action_just_pressed("jump") or mobile_jump_pressed) and is_on_floor():
 		velocity.y = jump_velocity
 	mobile_jump_pressed = false
 
@@ -103,28 +103,29 @@ func _physics_process(delta: float) -> void:
 
 	sprinting = Input.is_action_pressed("sprint") or mobile_sprint_pressed
 	var current_speed := sprint_speed if sprinting else walk_speed
+	if is_aiming:
+		current_speed *= 0.55
 
-	var basis_yaw := Basis(Vector3.UP, yaw)
-	var direction := (basis_yaw * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	if direction.length_squared() > 0.001:
 		velocity.x = direction.x * current_speed
 		velocity.z = direction.z * current_speed
-		var target_yaw := atan2(-direction.x, -direction.z)
-		if model_root:
-			model_root.rotation.y = lerp_angle(model_root.rotation.y, target_yaw, clamp(12.0 * delta, 0.0, 1.0))
+		foot_timer -= delta
+		if foot_timer <= 0.0 and is_on_floor():
+			foot_timer = 0.38 if not sprinting else 0.26
+			var fx := get_tree().get_first_node_in_group("audio_fx")
+			if fx and fx.has_method("play_footstep"):
+				fx.play_footstep()
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, current_speed * 8.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, current_speed * 8.0 * delta)
 
 	move_and_slide()
 
-	if camera and shoot_ray:
-		var aim_origin := camera.global_position
-		var aim_dir := -camera.global_transform.basis.z
-		shoot_ray.global_position = aim_origin
-		shoot_ray.target_position = aim_dir * 100.0
-		if muzzle:
-			muzzle.global_position = aim_origin + aim_dir * 0.8 + camera.global_transform.basis.x * 0.15
+	if camera:
+		camera.fov = lerpf(camera.fov, 55.0 if is_aiming else 75.0, clamp(10.0 * delta, 0.0, 1.0))
+	if weapon_mesh:
+		weapon_mesh.position = Vector3(0.22 if not is_aiming else 0.05, -0.18 if not is_aiming else -0.12, -0.45 if not is_aiming else -0.55)
 
 	if mobile_fire_pressed:
 		try_fire()
@@ -137,6 +138,9 @@ func try_fire() -> void:
 	emit_signal("ammo_changed", ammo, max_ammo)
 	_play_muzzle_flash()
 	_raycast_hit()
+	var fx := get_tree().get_first_node_in_group("audio_fx")
+	if fx and fx.has_method("play_gunshot"):
+		fx.play_gunshot(global_position + Vector3(0, 1.5, 0))
 	get_tree().create_timer(fire_cooldown).timeout.connect(func(): can_fire = true)
 	if ammo <= 0:
 		reload()
@@ -150,6 +154,9 @@ func _raycast_hit() -> void:
 	var collider := shoot_ray.get_collider()
 	var point := shoot_ray.get_collision_point()
 	_spawn_impact(point)
+	var fx := get_tree().get_first_node_in_group("audio_fx")
+	if fx and fx.has_method("play_hit"):
+		fx.play_hit(point)
 	if collider and collider.has_method("take_damage"):
 		collider.take_damage(damage, global_position)
 	elif collider and collider.get_parent() and collider.get_parent().has_method("take_damage"):
@@ -158,30 +165,30 @@ func _raycast_hit() -> void:
 func _spawn_impact(point: Vector3) -> void:
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.07
-	sphere.height = 0.14
+	sphere.radius = 0.06
+	sphere.height = 0.12
 	mesh.mesh = sphere
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.5, 0.1)
+	mat.albedo_color = Color(1.0, 0.55, 0.15)
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.35, 0.0)
-	mat.emission_energy_multiplier = 2.0
+	mat.emission = Color(1.0, 0.4, 0.05)
+	mat.emission_energy_multiplier = 2.2
 	mesh.material_override = mat
 	var root := get_tree().current_scene
 	if root:
 		root.add_child(mesh)
 		mesh.global_position = point
-		get_tree().create_timer(0.18).timeout.connect(mesh.queue_free)
+		get_tree().create_timer(0.15).timeout.connect(mesh.queue_free)
 
 func _play_muzzle_flash() -> void:
 	if not muzzle:
 		return
 	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.85, 0.4)
-	flash.light_energy = 4.0
-	flash.omni_range = 2.8
+	flash.light_color = Color(1.0, 0.85, 0.45)
+	flash.light_energy = 5.0
+	flash.omni_range = 3.0
 	muzzle.add_child(flash)
-	get_tree().create_timer(0.05).timeout.connect(flash.queue_free)
+	get_tree().create_timer(0.04).timeout.connect(flash.queue_free)
 
 func take_damage(amount: int, _from: Vector3 = Vector3.ZERO) -> void:
 	if is_dead:
@@ -207,6 +214,9 @@ func set_mobile_jump() -> void:
 func set_mobile_sprint(pressed: bool) -> void:
 	mobile_sprint_pressed = pressed
 
+func set_aim(pressed: bool) -> void:
+	is_aiming = pressed
+
 func reload() -> void:
 	if is_reloading or ammo >= max_ammo or is_dead:
 		return
@@ -218,12 +228,6 @@ func reload() -> void:
 		can_fire = true
 		emit_signal("ammo_changed", ammo, max_ammo)
 	)
-
-func heal(amount: int) -> void:
-	if is_dead:
-		return
-	health = mini(max_health, health + amount)
-	emit_signal("health_changed", health, max_health)
 
 func respawn(pos: Vector3) -> void:
 	is_dead = false
