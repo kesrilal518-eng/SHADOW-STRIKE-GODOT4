@@ -1,6 +1,5 @@
 extends CharacterBody3D
-## Third-person player for Android + desktop.
-## Mobile move/look/fire via MobileUI signals.
+## Third-person player — reliable mobile fire.
 
 @export var walk_speed: float = 5.5
 @export var sprint_speed: float = 8.5
@@ -45,7 +44,6 @@ func _ready() -> void:
 	collision_mask = 1 | 4
 	if shoot_ray:
 		shoot_ray.enabled = true
-		shoot_ray.target_position = Vector3(0, 0, -100)
 		shoot_ray.collision_mask = 1 | 4
 	if spring:
 		spring.spring_length = 4.2
@@ -88,8 +86,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 
-	# Consume touch look each frame
-	if mobile_look.length_squared() > 0.00001:
+if mobile_look.length_squared() > 0.00001:
 		_apply_look(mobile_look.x * touch_look_sensitivity, mobile_look.y * touch_look_sensitivity)
 		mobile_look = Vector2.ZERO
 
@@ -108,28 +105,27 @@ func _physics_process(delta: float) -> void:
 	sprinting = Input.is_action_pressed("sprint") or mobile_sprint_pressed
 	var current_speed := sprint_speed if sprinting else walk_speed
 
-	# Move relative to camera yaw (third-person)
 	var basis_yaw := Basis(Vector3.UP, yaw)
 	var direction := (basis_yaw * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	if direction.length_squared() > 0.001:
 		velocity.x = direction.x * current_speed
 		velocity.z = direction.z * current_speed
-		# Rotate body toward move direction smoothly
 		var target_yaw := atan2(-direction.x, -direction.z)
-		model_root.rotation.y = lerp_angle(model_root.rotation.y, target_yaw, clamp(12.0 * delta, 0.0, 1.0))
+		if model_root:
+			model_root.rotation.y = lerp_angle(model_root.rotation.y, target_yaw, clamp(12.0 * delta, 0.0, 1.0))
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, current_speed * 8.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, current_speed * 8.0 * delta)
 
 	move_and_slide()
 
-	# Keep muzzle / ray aimed with camera
-	if camera and shoot_ray and muzzle:
+	if camera and shoot_ray:
 		var aim_origin := camera.global_position
 		var aim_dir := -camera.global_transform.basis.z
 		shoot_ray.global_position = aim_origin
 		shoot_ray.target_position = aim_dir * 100.0
-		muzzle.global_position = aim_origin + aim_dir * 0.8 + camera.global_transform.basis.x * 0.2
+		if muzzle:
+			muzzle.global_position = aim_origin + aim_dir * 0.8 + camera.global_transform.basis.x * 0.15
 
 	if mobile_fire_pressed:
 		try_fire()
@@ -157,6 +153,9 @@ func _raycast_hit() -> void:
 	_spawn_impact(point)
 	if collider and collider.has_method("take_damage"):
 		collider.take_damage(damage, global_position)
+	# Parent CharacterBody may hold the method
+	elif collider and collider.get_parent() and collider.get_parent().has_method("take_damage"):
+		collider.get_parent().take_damage(damage, global_position)
 
 func _spawn_impact(point: Vector3) -> void:
 	var mesh := MeshInstance3D.new()

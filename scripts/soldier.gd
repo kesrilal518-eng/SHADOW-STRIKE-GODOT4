@@ -1,15 +1,14 @@
 extends CharacterBody3D
-## Enemy soldier using real infantry_soldier.glb.
-## Patrols, detects player, chases, shoots, plays Idle/Walk/Run animations.
+## Enemy soldier — lower damage for fair mobile play.
 
 @export var patrol_speed: float = 2.0
-@export var chase_speed: float = 4.2
+@export var chase_speed: float = 3.8
 @export var patrol_radius: float = 7.0
-@export var detect_range: float = 28.0
-@export var attack_range: float = 18.0
+@export var detect_range: float = 26.0
+@export var attack_range: float = 16.0
 @export var health: int = 80
-@export var damage: int = 8
-@export var fire_rate: float = 1.1
+@export var damage: int = 3
+@export var fire_rate: float = 1.9
 
 @onready var model_root: Node3D = $ModelRoot
 @onready var vision_ray: RayCast3D = $VisionRay
@@ -19,18 +18,18 @@ var angle: float = 0.0
 var time_offset: float = 0.0
 var anim_player: AnimationPlayer = null
 var player: Node3D = null
-var state: String = "patrol"  # patrol, chase, attack, dead
+var state: String = "patrol"
 var fire_cooldown: float = 0.0
 var current_anim: String = ""
 
 func _ready() -> void:
+	add_to_group("enemies")
 	start_position = global_position
 	time_offset = randf() * TAU
 	collision_layer = 4
 	collision_mask = 1 | 2
 	_find_animation_player(model_root)
 	_play_anim("Idle")
-	# Find player
 	await get_tree().process_frame
 	player = get_tree().get_first_node_in_group("player")
 	if vision_ray:
@@ -46,23 +45,21 @@ func _find_animation_player(node: Node) -> void:
 		if anim_player:
 			return
 
-func _play_anim(name: String) -> void:
-	if not anim_player or current_anim == name:
+func _play_anim(anim_name: String) -> void:
+	if not anim_player or current_anim == anim_name:
 		return
-	var candidates := [name, name.to_lower(), name.to_upper()]
-	# Common aliases
-	if name == "Walk":
+	var candidates: Array[String] = [anim_name, anim_name.to_lower(), anim_name.to_upper()]
+	if anim_name == "Walk":
 		candidates.append_array(["walk", "Walking", "Run", "run"])
-	elif name == "Idle":
+	elif anim_name == "Idle":
 		candidates.append_array(["idle", "Idle", "Stand"])
-	elif name == "Run":
+	elif anim_name == "Run":
 		candidates.append_array(["run", "Sprint", "sprint", "Walk"])
 	for c in candidates:
 		if anim_player.has_animation(c):
 			anim_player.play(c)
-			current_anim = name
+			current_anim = anim_name
 			return
-	# Fallback: first available
 	var list := anim_player.get_animation_list()
 	if list.size() > 0 and current_anim == "":
 		anim_player.play(list[0])
@@ -111,18 +108,16 @@ func _can_see_player() -> bool:
 	var to_player := player.global_position + Vector3(0, 1.2, 0) - (global_position + Vector3(0, 1.4, 0))
 	if to_player.length() > detect_range:
 		return false
-	# Simple LOS: raycast toward player
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(
 		global_position + Vector3(0, 1.4, 0),
 		player.global_position + Vector3(0, 1.2, 0)
 	)
-	query.collision_mask = 1  # world only for LOS blockers
+	query.collision_mask = 1
 	query.exclude = [self]
 	var result := space.intersect_ray(query)
 	if result.is_empty():
 		return true
-	# If hit something closer than player, blocked
 	var hit_dist: float = global_position.distance_to(result.position)
 	return hit_dist >= global_position.distance_to(player.global_position) - 1.5
 
@@ -173,7 +168,6 @@ func take_damage(amount: int, _from: Vector3 = Vector3.ZERO) -> void:
 	if state == "dead":
 		return
 	health = max(0, health - amount)
-	# Aggro on hit
 	if player:
 		state = "chase"
 	if health <= 0:

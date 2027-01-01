@@ -1,5 +1,5 @@
 extends Node3D
-## Main battlefield — fullscreen, quality, zone shrink, win/lose.
+## Main battlefield — fullscreen, solid buildings, zone, win/lose.
 
 @onready var player: CharacterBody3D = $Player
 @onready var world_env: WorldEnvironment = $WorldEnvironment
@@ -9,29 +9,52 @@ extends Node3D
 var zone_radius: float = 90.0
 var zone_damage_timer: float = 0.0
 var match_time: float = 0.0
-var enemies_alive: int = 0
 var match_over: bool = false
-var quality: String = "medium"
 
 func _ready() -> void:
-	print("SHADOW STRIKE 3D — Godot 4.3 mobile tactical")
+	print("SHADOW STRIKE 3D — mobile tactical")
 	_force_fullscreen()
 	_configure_environment()
 	_apply_quality("medium")
+	# Make GLB buildings/vehicles solid (walls you can collide with)
+	_add_mesh_collisions($Buildings)
+	_add_mesh_collisions($Vehicles)
 	if player:
 		player.add_to_group("player")
 		if player.has_signal("died"):
 			player.died.connect(_on_player_died)
-	_count_enemies()
 
 func _force_fullscreen() -> void:
-	# Landscape + immersive sticky (hides nav/status bars on Android)
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	if OS.has_feature("android") or OS.has_feature("mobile"):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-		# Sticky immersive where supported
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
 	get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+
+func _add_mesh_collisions(root: Node) -> void:
+	if root == null:
+		return
+	for child in root.get_children():
+		_add_mesh_collisions(child)
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			# Skip if already has a StaticBody child
+			var has_body := false
+			for c in mi.get_children():
+				if c is StaticBody3D:
+					has_body = true
+					break
+			if has_body:
+				continue
+			# Convex is lighter than trimesh for mobile
+			mi.create_convex_collision(false, false)
+			# Ensure collision on world layer 1
+			for c in mi.get_children():
+				if c is StaticBody3D:
+					c.collision_layer = 1
+					c.collision_mask = 0
 
 func _configure_environment() -> void:
 	if not world_env or not world_env.environment:
@@ -53,7 +76,6 @@ func _configure_environment() -> void:
 			env.ambient_light_energy = 0.5
 
 func _apply_quality(q: String) -> void:
-	quality = q
 	var light := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 	match q:
 		"low":
@@ -62,7 +84,6 @@ func _apply_quality(q: String) -> void:
 			if world_env and world_env.environment:
 				world_env.environment.ssao_enabled = false
 				world_env.environment.glow_enabled = false
-				world_env.environment.fog_density = 0.001
 		"medium":
 			if light:
 				light.shadow_enabled = true
@@ -78,44 +99,27 @@ func _apply_quality(q: String) -> void:
 				world_env.environment.ssao_enabled = true
 				world_env.environment.glow_enabled = true
 
-func _count_enemies() -> void:
-	enemies_alive = 0
-	for n in get_tree().get_nodes_in_group("enemies"):
-		enemies_alive += 1
-	# Soldiers may not be in group yet — count Soldiers children
-	var soldiers := get_node_or_null("Soldiers")
-	if soldiers:
-		enemies_alive = soldiers.get_child_count()
-
 func _process(delta: float) -> void:
 	if match_over:
 		return
 	match_time += delta
-	# Shrink zone every 40s
 	zone_radius = maxf(18.0, 90.0 - match_time * 0.35)
-	if zone_mesh and zone_mesh.mesh is TorusMesh:
-		var t := zone_mesh.mesh as TorusMesh
-		t.outer_radius = zone_radius
-		t.inner_radius = zone_radius - 1.5
-	elif zone_mesh:
+	if zone_mesh:
 		zone_mesh.scale = Vector3(zone_radius / 90.0, 1.0, zone_radius / 90.0)
-
 	if mobile_ui and mobile_ui.has_method("set_zone_text"):
 		mobile_ui.set_zone_text("ZONE R %.0fm" % zone_radius)
 
-	# Outside zone damage
-	if player and is_instance_valid(player) and not player.is_dead:
+	if player and is_instance_valid(player) and ("is_dead" in player) and not player.is_dead:
 		var flat := Vector3(player.global_position.x, 0.0, player.global_position.z)
 		if flat.length() > zone_radius:
 			zone_damage_timer += delta
 			if zone_damage_timer >= 1.0:
 				zone_damage_timer = 0.0
 				if player.has_method("take_damage"):
-					player.take_damage(5)
+					player.take_damage(4)
 		else:
 			zone_damage_timer = 0.0
 
-	# Win check
 	var remaining := 0
 	var soldiers := get_node_or_null("Soldiers")
 	if soldiers:
@@ -128,7 +132,6 @@ func _process(delta: float) -> void:
 func _on_player_died() -> void:
 	if match_over:
 		return
-	# Auto respawn after short delay (arena mode)
 	await get_tree().create_timer(2.0).timeout
 	if player and player.has_method("respawn"):
 		player.respawn(Vector3(0, 2, 14))
