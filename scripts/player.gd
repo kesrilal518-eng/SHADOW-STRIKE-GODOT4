@@ -85,8 +85,7 @@ func _apply_camera_rotation() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
-
-if mobile_look.length_squared() > 0.00001:
+	if mobile_look.length_squared() > 0.00001:
 		_apply_look(mobile_look.x * touch_look_sensitivity, mobile_look.y * touch_look_sensitivity)
 		mobile_look = Vector2.ZERO
 
@@ -153,7 +152,6 @@ func _raycast_hit() -> void:
 	_spawn_impact(point)
 	if collider and collider.has_method("take_damage"):
 		collider.take_damage(damage, global_position)
-	# Parent CharacterBody may hold the method
 	elif collider and collider.get_parent() and collider.get_parent().has_method("take_damage"):
 		collider.get_parent().take_damage(damage, global_position)
 
