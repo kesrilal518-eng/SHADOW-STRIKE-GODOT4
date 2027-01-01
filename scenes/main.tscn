@@ -7,39 +7,42 @@
 [ext_resource type="PackedScene" path="res://assets/models/boarded_house.glb" id="5_house"]
 [ext_resource type="PackedScene" path="res://assets/models/light_utility_4x4.glb" id="6_vehicle"]
 [ext_resource type="PackedScene" path="res://scenes/mobile_ui.tscn" id="7_mobile"]
-[ext_resource type="Script" path="res://scripts/rain.gd" id="8_rain"]
+[ext_resource type="Script" path="res://scripts/snow.gd" id="8_snow"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
-albedo_color = Color(0.4, 0.36, 0.26, 1)
-roughness = 0.95
+albedo_color = Color(0.82, 0.86, 0.9, 1)
+roughness = 0.92
 
 [sub_resource type="BoxMesh" id="BoxMesh_ground"]
-size = Vector3(220, 1, 220)
+size = Vector3(260, 1, 260)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(220, 1, 220)
+size = Vector3(260, 1, 260)
 
 [sub_resource type="Sky" id="Sky_main"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
-background_color = Color(0.45, 0.5, 0.48, 1)
+background_color = Color(0.55, 0.48, 0.42, 1)
 sky = SubResource("Sky_main")
 ambient_light_source = 1
-ambient_light_color = Color(0.62, 0.66, 0.6, 1)
-ambient_light_energy = 0.45
-tonemap_mode = 2
+ambient_light_color = Color(0.7, 0.6, 0.5, 1)
+ambient_light_energy = 0.4
+tonemap_mode = 3
 glow_enabled = true
-glow_intensity = 0.28
+glow_intensity = 0.35
 fog_enabled = true
-fog_light_color = Color(0.55, 0.58, 0.55, 1)
-fog_density = 0.0018
+fog_light_color = Color(0.85, 0.7, 0.55, 1)
+fog_density = 0.0035
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.016
+volumetric_fog_albedo = Color(0.9, 0.82, 0.72, 1)
 
 [sub_resource type="TorusMesh" id="TorusMesh_zone"]
-inner_radius = 88.5
-outer_radius = 90.0
-rings = 24
-ring_segments = 48
+inner_radius = 93.0
+outer_radius = 95.0
+rings = 16
+ring_segments = 32
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -48,16 +51,16 @@ script = ExtResource("1_main")
 environment = SubResource("Environment_main")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.8, -0.4, 0.45, 0, 0.75, 0.66, -0.6, -0.53, 0.6, 20, 45, 10)
-light_color = Color(1, 0.92, 0.8, 1)
-light_energy = 1.2
+transform = Transform3D(0.82, -0.35, 0.45, 0, 0.79, 0.61, -0.57, -0.5, 0.65, 30, 50, 20)
+light_color = Color(1, 0.72, 0.42, 1)
+light_energy = 1.55
 shadow_enabled = true
 directional_shadow_mode = 1
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(-0.7, -0.2, -0.68, 0, 0.96, -0.28, 0.71, -0.2, -0.67, -15, 20, -10)
-light_color = Color(0.55, 0.65, 0.8, 1)
-light_energy = 0.3
+transform = Transform3D(-0.7, -0.15, -0.7, 0, 0.98, -0.2, 0.72, -0.14, -0.68, -20, 25, -15)
+light_color = Color(0.45, 0.55, 0.75, 1)
+light_energy = 0.25
 shadow_enabled = false
 
 [node name="Ground" type="StaticBody3D" parent="."]
@@ -117,12 +120,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0, -35)
 [node name="Zone" type="Node3D" parent="."]
 
 [node name="ZoneRing" type="MeshInstance3D" parent="Zone"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
 mesh = SubResource("TorusMesh_zone")
-transparency = 0.55
+transparency = 0.6
 
-[node name="Rain" type="GPUParticles3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 18, 0)
-script = ExtResource("8_rain")
+[node name="Snow" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 22, 0)
+script = ExtResource("8_snow")
 
 [node name="MobileUI" parent="." instance=ExtResource("7_mobile")]
