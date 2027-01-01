@@ -14,7 +14,15 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept licenses and install packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmdline-tools;latest"
 
       - uses: chickensoft-games/setup-godot@v2
         with:
@@ -22,26 +30,76 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Setup Android SDK
+      - name: Create debug keystore and Godot editor settings
         run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p "$HOME/.android" "$HOME/.config/godot" build
+          KEYSTORE="$HOME/.android/debug.keystore"
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
-      - name: Configure signing
+          # Point Godot at Android SDK + JDK (required for headless export)
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "$ANDROID_HOME"
+export/android/java_sdk_path = "$JAVA_HOME"
+export/android/debug_keystore = "$KEYSTORE"
+export/android/debug_keystore_user = "androiddebugkey"
+export/android/debug_keystore_pass = "android"
+EOF
+
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "JAVA_HOME=$JAVA_HOME"
+          ls -la "$KEYSTORE"
+
+      - name: Patch export_presets keystore paths
         run: |
-          mkdir -p "$HOME/.android" build
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          KEYSTORE="$HOME/.android/debug.keystore"
+          # Ensure keystore keys exist in preset options
+          if ! grep -q 'keystore/debug=' export_presets.cfg; then
+            cat >> export_presets.cfg <<EOF
+keystore/debug="$KEYSTORE"
+keystore/debug_user="androiddebugkey"
+keystore/debug_password="android"
+keystore/release=""
+keystore/release_user=""
+keystore/release_password=""
+EOF
+          else
+            sed -i "s|keystore/debug=.*|keystore/debug=\"$KEYSTORE\"|g" export_presets.cfg
+            sed -i 's|keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|g' export_presets.cfg
+            sed -i 's|keystore/debug_password=.*|keystore/debug_password="android"|g' export_presets.cfg
+          fi
+          cat export_presets.cfg
 
-      - name: Import Project
-        run: godot --headless --path . --editor --quit
-
-      - name: Export APK
+      - name: Import project
         run: |
-          godot --headless --path . --verbose --export-debug "Android" build/ShadowStrike.apk
+          godot --headless --path . --import || true
+          godot --headless --path . --editor --quit-after 5 || true
+
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ env.HOME }}/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
+          godot --headless --path . --export-debug "Android" build/ShadowStrike.apk
+          ls -la build/
           test -s build/ShadowStrike.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: Shadow-Strike-Android-APK
           path: build/ShadowStrike.apk
+          if-no-files-found: error
